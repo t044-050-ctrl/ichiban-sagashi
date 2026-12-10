@@ -1,0 +1,1918 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>いちばん さがし</title>
+  <!-- 丸ゴシック体 (Zen Maru Gothic) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* =========================================================================
+       基本リセット＆1280x720固定ステージ用スケーリング基盤
+       ========================================================================= */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #dbeafe; /* やさしい空色の外枠背景 */
+      font-family: 'Zen Maru Gothic', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
+    }
+
+    /* 画面いっぱいのビューポートラッパー */
+    #viewport-wrapper {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 50%, #e0f2fe 0%, #dbeafe 100%);
+    }
+
+    /* 厳密な16:9論理ステージ (1280px x 720px) */
+    #app-stage {
+      width: 1280px;
+      height: 720px;
+      flex-shrink: 0;
+      transform-origin: center center;
+      background: linear-gradient(155deg, #fffdf7 0%, #f0f9ff 55%, #fff5f8 100%);
+      border-radius: 32px;
+      box-shadow: 0 24px 60px rgba(30, 58, 95, 0.18), 0 0 0 8px #ffffff;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* 背景のパステル水玉装飾 */
+    .bg-bubble {
+      position: absolute;
+      border-radius: 9999px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* 立体ボタンの押し心地 */
+    .btn-3d {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.2s ease, opacity 0.2s ease;
+    }
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(5px);
+    }
+
+    /* 不正解時のやさしい左右ゆれ（×は出さない） */
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      16% { transform: translateX(-14px) rotate(-2deg); }
+      32% { transform: translateX(14px) rotate(2deg); }
+      48% { transform: translateX(-10px) rotate(-1.5deg); }
+      64% { transform: translateX(10px) rotate(1.5deg); }
+      80% { transform: translateX(-5px) rotate(-0.5deg); }
+    }
+    .animate-shake {
+      animation: gentleShake 0.52s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    /* 正解ボタンの弾み演出 */
+    @keyframes correctBounce {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.07); }
+      65% { transform: scale(0.97); }
+      100% { transform: scale(1.02); }
+    }
+    .animate-correct {
+      animation: correctBounce 0.45s ease-out forwards;
+    }
+
+    /* ハート・スターのぽよん出現 */
+    @keyframes popIn {
+      0% { transform: scale(0) rotate(-18deg); opacity: 0; }
+      55% { transform: scale(1.36) rotate(8deg); opacity: 1; }
+      78% { transform: scale(0.9) rotate(-4deg); }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* 10個が中央に集まって合体する軌道 */
+    @keyframes convergeCenter {
+      0% { transform: translate(var(--tx), var(--ty)) scale(1); opacity: 1; }
+      72% { transform: translate(0px, 0px) scale(1.3); opacity: 1; }
+      100% { transform: translate(0px, 0px) scale(0); opacity: 0; }
+    }
+    .animate-converge {
+      animation: convergeCenter 0.85s cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
+    }
+
+    /* 大きなシンボルのふわふわ浮遊 */
+    @keyframes floatSoft {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-6px) scale(1.04); }
+    }
+    .animate-float {
+      animation: floatSoft 2.8s ease-in-out infinite;
+    }
+
+    /* キラキラ回転 */
+    @keyframes spinGlow {
+      0% { transform: rotate(0deg) scale(0.95); }
+      50% { transform: rotate(180deg) scale(1.08); }
+      100% { transform: rotate(360deg) scale(0.95); }
+    }
+    .animate-spin-glow {
+      animation: spinGlow 4.5s linear infinite;
+    }
+
+    /* 紙吹雪のひらひら落下 */
+    @keyframes confettiDrop {
+      0% { transform: translateY(-40px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(760px) rotate(540deg); opacity: 0.9; }
+    }
+    .confetti-piece {
+      position: absolute;
+      top: -30px;
+      animation: confettiDrop linear infinite;
+      pointer-events: none;
+    }
+
+    /* スクショ撮影フラッシュ */
+    @keyframes cameraFlash {
+      0% { opacity: 0.92; }
+      100% { opacity: 0; }
+    }
+    .animate-flash {
+      animation: cameraFlash 0.45s ease-out forwards;
+    }
+
+    /* 豪華賞状カード：横4 : 縦3 比率（幅600px × 高さ450px） */
+    .certificate-card {
+      width: 600px;
+      height: 450px;
+      background:
+        repeating-conic-gradient(
+          from 0deg at 50% 50%,
+          rgba(253, 224, 71, 0.46) 0deg 10deg,
+          rgba(255, 241, 242, 0.35) 10deg 20deg
+        ),
+        radial-gradient(circle at 50% 50%, #ffffff 0%, #fffbeb 60%, #fef3c7 100%);
+      border: 9px solid #d97706;
+      box-shadow:
+        inset 0 0 0 5px #fef08a,
+        inset 0 0 0 11px #f59e0b,
+        0 20px 44px rgba(180, 83, 9, 0.28);
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport-wrapper">
+    <!-- 固定1280x720論理ステージ -->
+    <div id="app-stage">
+      <!-- 背景のパステル装飾 -->
+      <div class="bg-bubble" style="width: 320px; height: 320px; top: -110px; left: -90px; background: rgba(254, 240, 138, 0.42);"></div>
+      <div class="bg-bubble" style="width: 380px; height: 380px; bottom: -140px; right: -100px; background: rgba(251, 207, 232, 0.38);"></div>
+      <div class="bg-bubble" style="width: 210px; height: 210px; top: 90px; right: 140px; background: rgba(186, 230, 253, 0.38);"></div>
+
+      <!-- 全画面共通：右上サウンド切り替えボタン -->
+      <button
+        id="btn-sound-toggle"
+        type="button"
+        class="btn-3d absolute top-[22px] right-[26px] z-40 flex items-center gap-[10px] bg-white/95 hover:bg-amber-50 text-slate-700 border-[3px] border-amber-300 rounded-full px-[20px] py-[8px] font-bold text-[20px] shadow-[0_4px_0_#fcd34d] cursor-pointer"
+      >
+        <span id="sound-icon" class="w-[26px] h-[26px] flex items-center justify-center"></span>
+        <span id="sound-label">おと あり</span>
+      </button>
+
+      <!-- =========================================================
+           画面1：トップ画面（1280x720 中央整列レイアウト）
+      ========================================================== -->
+      <section id="screen-title" class="relative z-10 w-full h-full flex flex-col items-center justify-between py-[42px] px-[64px]">
+        <!-- 上部：タイトル＆サブタイトル＆マーク選択 -->
+        <div class="flex flex-col items-center mt-[12px]">
+          <div class="flex items-center justify-center gap-[22px] mb-[12px]">
+            <div id="title-symbol-left" class="w-[82px] h-[82px] animate-float"></div>
+            <h1 class="text-[76px] font-black text-slate-800 tracking-[0.12em] leading-none" style="text-shadow: 0 5px 0 #fde68a;">
+              いちばん さがし
+            </h1>
+            <div id="title-symbol-right" class="w-[82px] h-[82px] animate-float" style="animation-delay: 0.7s;"></div>
+          </div>
+
+          <p class="text-[26px] font-bold text-slate-600 tracking-[0.08em] mb-[22px]">
+            よく よんで いちばん や なんばんめ を みつけよう！
+          </p>
+
+          <!-- ごほうびマーク選択バー（♥ はーと / ★ ほし） -->
+          <div class="flex items-center gap-[18px] bg-white/95 px-[28px] py-[10px] rounded-full border-[3px] border-amber-300 shadow-sm">
+            <span class="text-[22px] font-bold text-slate-700 tracking-[0.06em]">
+              あつめる まーく：
+            </span>
+            <button
+              id="btn-select-heart"
+              type="button"
+              class="btn-3d flex items-center gap-[8px] px-[24px] py-[6px] rounded-full font-black text-[23px] border-[3px] cursor-pointer"
+            >
+              <span class="text-rose-500 text-[26px] leading-none">♥</span>
+              <span>はーと</span>
+            </button>
+            <button
+              id="btn-select-star"
+              type="button"
+              class="btn-3d flex items-center gap-[8px] px-[24px] py-[6px] rounded-full font-black text-[23px] border-[3px] cursor-pointer"
+            >
+              <span class="text-amber-500 text-[26px] leading-none">★</span>
+              <span>ほし</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 下部：2つの大きなコース選択カード -->
+        <div class="w-[1080px] grid grid-cols-2 gap-[44px] mb-[14px]">
+          <!-- やさしい こーす -->
+          <button
+            id="btn-start-easy"
+            type="button"
+            class="btn-3d flex flex-col items-center justify-center bg-gradient-to-b from-emerald-50 to-emerald-100 hover:from-emerald-100 hover:to-emerald-200 border-[5px] border-emerald-400 rounded-[32px] py-[34px] px-[28px] shadow-[0_10px_0_#34d399] cursor-pointer"
+          >
+            <span class="bg-emerald-500 text-white text-[20px] font-black px-[24px] py-[4px] rounded-full mb-[12px] tracking-[0.08em]">
+              まずは ここから
+            </span>
+            <span class="text-[44px] font-black text-emerald-950 tracking-[0.08em] mb-[10px]">
+              やさしい こーす
+            </span>
+            <span class="text-[22px] font-bold text-emerald-900 bg-white/90 px-[24px] py-[8px] rounded-2xl">
+              3つ の くらべっこ ・ いちばん さがし
+            </span>
+          </button>
+
+          <!-- ふつう こーす -->
+          <button
+            id="btn-start-normal"
+            type="button"
+            class="btn-3d flex flex-col items-center justify-center bg-gradient-to-b from-sky-50 to-sky-100 hover:from-sky-100 hover:to-sky-200 border-[5px] border-sky-400 rounded-[32px] py-[34px] px-[28px] shadow-[0_10px_0_#38bdf8] cursor-pointer"
+          >
+            <span class="bg-sky-500 text-white text-[20px] font-black px-[24px] py-[4px] rounded-full mb-[12px] tracking-[0.08em]">
+              れべる あっぷ
+            </span>
+            <span class="text-[44px] font-black text-sky-950 tracking-[0.08em] mb-[10px]">
+              ふつう こーす
+            </span>
+            <span class="text-[22px] font-bold text-sky-900 bg-white/90 px-[24px] py-[8px] rounded-2xl">
+              4つ の くらべっこ ・ なんばんめ さがし
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           画面2：クイズ画面（上部110px + 中央340px + 下部180px の3段構成）
+      ========================================================== -->
+      <section id="screen-quiz" class="hidden relative z-10 w-full h-full flex flex-col justify-between pt-[18px] pb-[28px] px-[38px]">
+        <!-- 1段目：上部ヘッダーバー（高さ約110px） -->
+        <header class="w-full h-[96px] flex items-center justify-between pr-[168px]">
+          <!-- 左側：はじめに もどる ＋ 問題番号バッジ -->
+          <div class="flex items-center gap-[14px]">
+            <button
+              id="btn-quiz-to-home"
+              type="button"
+              class="btn-3d bg-white hover:bg-slate-100 text-slate-600 border-[3px] border-slate-300 rounded-full px-[18px] py-[8px] font-bold text-[18px] shadow-[0_4px_0_#cbd5e1] cursor-pointer"
+            >
+              ◀ はじめに もどる
+            </button>
+            <span id="quiz-course-badge" class="bg-emerald-500 text-white font-black text-[19px] px-[20px] py-[8px] rounded-full shadow-sm">
+              やさしい こーす
+            </span>
+            <div class="bg-white border-[3px] border-amber-300 rounded-full px-[22px] py-[6px] font-black text-slate-800 text-[22px] shadow-sm">
+              だい <span id="quiz-num-text" class="text-rose-500 text-[28px]">1</span> もん
+            </div>
+          </div>
+
+          <!-- 中央〜右：ポイントゲージパネル（大きなシンボル ＋ 小さな10マスゲージ） -->
+          <div class="flex items-center gap-[14px] bg-white/95 border-[3px] border-pink-200 rounded-full px-[20px] py-[8px] shadow-sm">
+            <!-- 変身済みの大きな立体マーク -->
+            <div id="gauge-big-list" class="flex items-center gap-[6px]"></div>
+            <div id="gauge-divider" class="hidden w-[3px] h-[34px] bg-pink-200 rounded-full"></div>
+            <!-- 現在の小さなマーク（10マス） -->
+            <div id="gauge-small-list" class="flex items-center gap-[5px]"></div>
+          </div>
+        </header>
+
+        <!-- 2段目：中央問題カード（高さ約340px） -->
+        <main class="relative w-full h-[344px] flex items-center justify-center my-[10px]">
+          <div class="w-full h-full bg-white/95 border-[5px] border-amber-200 rounded-[32px] shadow-[0_10px_28px_rgba(0,0,0,0.06)] px-[46px] py-[24px] flex flex-col items-center justify-center relative">
+            <!-- フィードバックメッセージ吹き出し -->
+            <div
+              id="quiz-feedback-pill"
+              class="opacity-0 pointer-events-none transition-all duration-200 absolute -top-[24px] px-[34px] py-[8px] rounded-full font-black text-[23px] shadow-md z-20"
+            >
+              もう いちど かんがえて みよう！
+            </div>
+
+            <!-- 問題文エリア（28px〜32px、行間1.8、はみ出し防止） -->
+            <div
+              id="quiz-question-body"
+              class="text-slate-800 font-bold text-[30px] leading-[1.82] tracking-[0.06em] text-center max-w-[1100px]"
+            >
+              もんだいを じゅんび しています...
+            </div>
+          </div>
+        </main>
+
+        <!-- 3段目：下部三択ボタンエリア（高さ約180px・3列均等配置） -->
+        <footer
+          id="quiz-choices-grid"
+          class="w-full h-[176px]"
+          style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px;"
+        >
+          <!-- JSで3つのボタンを生成 -->
+        </footer>
+
+        <!-- 10個合体変身オーバーレイ演出 -->
+        <div
+          id="transform-overlay"
+          class="hidden absolute inset-0 z-50 bg-pink-50/95 backdrop-blur-sm flex flex-col items-center justify-center"
+        >
+          <div class="relative flex items-center justify-center w-[360px] h-[360px]">
+            <!-- キラキラ背景輪 -->
+            <div class="absolute inset-0 animate-spin-glow pointer-events-none">
+              <svg viewBox="0 0 360 360" class="w-full h-full">
+                <circle cx="50" cy="70" r="11" fill="#facc15" />
+                <circle cx="310" cy="75" r="13" fill="#f472b6" />
+                <circle cx="45" cy="285" r="12" fill="#38bdf8" />
+                <circle cx="315" cy="280" r="11" fill="#34d399" />
+                <path d="M180 12 L187 32 L207 39 L187 46 L180 66 L173 46 L153 39 L173 32 Z" fill="#facc15" />
+                <path d="M180 294 L187 314 L207 321 L187 328 L180 348 L173 328 L153 321 L173 314 Z" fill="#f472b6" />
+              </svg>
+            </div>
+            <!-- 10個の小さなマークが収束するリング -->
+            <div id="transform-converge-ring" class="absolute inset-0 flex items-center justify-center"></div>
+            <!-- 合体して誕生する大きな立体マーク -->
+            <div id="transform-big-symbol" class="w-[240px] h-[240px] opacity-0"></div>
+          </div>
+
+          <p
+            id="transform-banner-text"
+            class="mt-[12px] text-[34px] font-black text-pink-600 tracking-[0.06em] bg-white px-[42px] py-[12px] rounded-full border-[5px] border-pink-300 shadow-lg"
+          >
+            ちいさな はーと が 10こ あつまって おおきな はーと に へんしん！
+          </p>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           画面3：豪華な賞状画面（左 600x450 賞状 ＋ 右 3つの大きなボタン）
+      ========================================================== -->
+      <section id="screen-certificate" class="hidden relative z-10 w-full h-full flex items-center justify-center gap-[56px] px-[64px]">
+        <!-- 紙吹雪レイヤー -->
+        <div id="confetti-container" class="absolute inset-0 overflow-hidden pointer-events-none z-0"></div>
+
+        <!-- 左カラム：横4:縦3比率（幅600px × 高さ450px）の超豪華賞状カード -->
+        <div class="relative z-10 flex items-center justify-center">
+          <div class="certificate-card rounded-[28px] px-[28px] py-[20px] flex flex-col items-center justify-between relative overflow-hidden">
+            <!-- 内側の金レース破線フレーム -->
+            <div class="absolute inset-[14px] rounded-[18px] border-[4px] border-dashed border-amber-400 pointer-events-none"></div>
+
+            <!-- 四隅の飾り -->
+            <div class="absolute top-[14px] left-[18px] text-amber-500 text-[26px] font-black pointer-events-none">✦</div>
+            <div class="absolute top-[14px] right-[18px] text-amber-500 text-[26px] font-black pointer-events-none">✦</div>
+            <div class="absolute bottom-[14px] left-[18px] text-amber-500 text-[26px] font-black pointer-events-none">✦</div>
+            <div class="absolute bottom-[14px] right-[18px] text-amber-500 text-[26px] font-black pointer-events-none">✦</div>
+
+            <!-- 上部：赤いリボンバナー＆特大見出し -->
+            <div class="relative z-10 flex flex-col items-center w-full mt-[2px]">
+              <div
+                id="cert-ribbon-title"
+                class="bg-gradient-to-r from-rose-600 via-pink-500 to-rose-600 text-white font-black text-[24px] tracking-[0.2em] px-[44px] py-[4px] rounded-full shadow-[0_4px_0_#9f1239] border-[3px] border-yellow-200"
+              >
+                ♥ しょうじょう ♥
+              </div>
+              <h2
+                class="mt-[6px] text-[48px] font-black text-amber-950 tracking-[0.06em] leading-tight"
+                style="text-shadow: 0 3px 0 #fde047, 0 5px 10px rgba(217, 119, 6, 0.25);"
+              >
+                よく がんばりました！
+              </h2>
+              <p class="text-[25px] font-black text-rose-600 tracking-[0.06em] leading-tight">
+                いちばん さがし を くりあ したよ！
+              </p>
+            </div>
+
+            <!-- 中央：王冠付き立体マーク ＋ 達成数バッジ ＋ はなまるハンコ -->
+            <div class="relative z-10 w-full flex items-center justify-center gap-[22px]">
+              <!-- 王冠付き特大シンボル表示 -->
+              <div id="cert-symbols-box" class="flex items-center justify-center gap-[8px]"></div>
+
+              <!-- 右側：達成数バッジ ＋ はなまるハンコ -->
+              <div class="flex flex-col items-center gap-[10px]">
+                <!-- 赤い「はなまる」ハンコ -->
+                <div class="w-[96px] h-[96px] -rotate-6 drop-shadow-sm pointer-events-none">
+                  <svg viewBox="0 0 100 100" class="w-full h-full">
+                    <path
+                      d="M50 6 C58 6 62 15 69 12 C76 9 84 15 83 23 C82 30 90 34 90 42 C90 50 82 54 84 61 C86 69 79 76 72 74 C65 72 61 80 53 81 C45 82 41 74 34 76 C27 78 20 71 22 63 C24 56 16 52 16 44 C16 36 24 32 22 25 C20 17 27 10 34 12 C41 14 43 6 50 6 Z"
+                      fill="rgba(254, 226, 226, 0.88)"
+                      stroke="#e11d48"
+                      stroke-width="4.5"
+                    />
+                    <circle cx="51" cy="44" r="24" fill="none" stroke="#e11d48" stroke-width="3.5" />
+                    <text x="51" y="49" text-anchor="middle" fill="#e11d48" font-size="14" font-weight="900">はなまる</text>
+                  </svg>
+                </div>
+
+                <!-- 達成数ゴールドバッジ -->
+                <div class="bg-gradient-to-b from-amber-100 to-yellow-200 border-[3px] border-amber-500 rounded-2xl px-[18px] py-[6px] shadow-sm">
+                  <span id="cert-count-label" class="text-[22px] font-black text-amber-950 tracking-[0.04em]">
+                    おおきな はーと 1こ たっせい！
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 下部：特大お祝いバナー -->
+            <div class="relative z-10 w-full flex items-center justify-center mb-[2px]">
+              <div class="bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-amber-950 font-black text-[20px] tracking-[0.04em] px-[24px] py-[7px] rounded-full border-[3px] border-white shadow-md whitespace-nowrap">
+                すごいね！ ぴかぴか の ちゃんぴおん！
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右カラム：3つの大きな操作ボタン（縦並び） -->
+        <aside class="relative z-10 w-[390px] h-[470px] flex flex-col justify-between">
+          <!-- 1. すくしょ を とる -->
+          <button
+            id="btn-cert-save"
+            type="button"
+            class="btn-3d w-full h-[138px] flex flex-col items-center justify-center bg-gradient-to-b from-amber-100 to-amber-200 hover:from-amber-200 hover:to-amber-300 text-amber-950 border-[5px] border-amber-400 rounded-[28px] px-[20px] font-black shadow-[0_8px_0_#f59e0b] cursor-pointer"
+          >
+            <span class="text-[32px] tracking-[0.06em] leading-tight">すくしょ を とる</span>
+            <span class="text-[19px] text-amber-800 font-bold mt-[4px]">しょうじょう を ほぞん する</span>
+          </button>
+
+          <!-- 2. つづきに ちょうせん -->
+          <button
+            id="btn-cert-next"
+            type="button"
+            class="btn-3d w-full h-[152px] flex flex-col items-center justify-center bg-gradient-to-b from-pink-400 to-rose-500 hover:from-pink-500 hover:to-rose-600 text-white border-[5px] border-rose-600 rounded-[28px] px-[20px] font-black shadow-[0_8px_0_#be123c] cursor-pointer"
+          >
+            <span class="text-[33px] tracking-[0.06em] leading-tight">つづきに ちょうせん</span>
+            <span id="btn-cert-next-sub" class="text-[19px] text-pink-100 font-bold mt-[4px]">はーと を もったまま つぎへ</span>
+          </button>
+
+          <!-- 3. はじめに もどる -->
+          <button
+            id="btn-cert-home"
+            type="button"
+            class="btn-3d w-full h-[132px] flex flex-col items-center justify-center bg-gradient-to-b from-slate-100 to-slate-200 hover:from-slate-200 hover:to-slate-300 text-slate-700 border-[5px] border-slate-400 rounded-[28px] px-[20px] font-black shadow-[0_8px_0_#94a3b8] cursor-pointer"
+          >
+            <span class="text-[31px] tracking-[0.06em] leading-tight">はじめに もどる</span>
+            <span class="text-[18px] text-slate-500 font-bold mt-[4px]">さいしょの がめん に もどる</span>
+          </button>
+        </aside>
+
+        <!-- 保存完了通知トースト -->
+        <div
+          id="save-toast"
+          class="opacity-0 pointer-events-none transition-opacity duration-300 absolute bottom-[32px] left-[364px] -translate-x-1/2 bg-slate-800/95 text-white font-black text-[24px] px-[34px] py-[10px] rounded-full shadow-xl z-30"
+        >
+          ほぞん できたよ！
+        </div>
+
+        <!-- スクショ撮影フラッシュ -->
+        <div id="shutter-flash" class="hidden absolute inset-0 bg-white pointer-events-none z-50"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 0. 固定16:9論理ステージ (1280x720) の自動スケーリング制御
+     * =========================================================================
+     */
+    const viewportWrapper = document.getElementById('viewport-wrapper');
+    const appStage = document.getElementById('app-stage');
+
+    function updateStageScale() {
+      const vw = viewportWrapper.clientWidth || window.innerWidth;
+      const vh = viewportWrapper.clientHeight || window.innerHeight;
+      const scale = Math.min(vw / 1280, vh / 720);
+      appStage.style.transform = `scale(${scale})`;
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => updateStageScale());
+      ro.observe(viewportWrapper);
+    }
+    window.addEventListener('resize', updateStageScale);
+    window.addEventListener('orientationchange', updateStageScale);
+    updateStageScale();
+
+    /**
+     * =========================================================================
+     * 1. Web Audio API によるやさしい効果音エンジン
+     * =========================================================================
+     */
+    class GentleSoundEngine {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+      }
+
+      getContext() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      }
+
+      // ボタン選択音：やわらかい「ポコッ」
+      playSelect() {
+        const ctx = this.getContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(460, now);
+        osc.frequency.exponentialRampToValueAtTime(700, now + 0.08);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      }
+
+      // 正解時のきらきらチャイム（isDouble: 一発正解ならより華やかに）
+      playChime(isDouble = true) {
+        const ctx = this.getContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const notes = isDouble
+          ? [
+              { f: 659.25, t: 0.00, d: 0.14 },
+              { f: 880.00, t: 0.11, d: 0.18 },
+              { f: 1174.66, t: 0.24, d: 0.36 }
+            ]
+          : [
+              { f: 587.33, t: 0.00, d: 0.15 },
+              { f: 880.00, t: 0.13, d: 0.32 }
+            ];
+
+        notes.forEach((n) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(n.f, now + n.t);
+          gain.gain.setValueAtTime(0.001, now + n.t);
+          gain.gain.linearRampToValueAtTime(0.22, now + n.t + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + n.t);
+          osc.stop(now + n.t + n.d);
+        });
+      }
+
+      // やり直し時のやさしいポヨン音
+      playPoyon() {
+        const ctx = this.getContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(320, now + 0.09);
+        osc.frequency.exponentialRampToValueAtTime(190, now + 0.24);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      }
+
+      // 10個合体変身時のファンファーレ
+      playTransformFanfare() {
+        const ctx = this.getContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const seq = [
+          { f: 523.25, t: 0.00, d: 0.13 },
+          { f: 659.25, t: 0.11, d: 0.13 },
+          { f: 783.99, t: 0.22, d: 0.13 },
+          { f: 1046.50, t: 0.34, d: 0.45 }
+        ];
+        seq.forEach((n) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(n.f, now + n.t);
+          gain.gain.setValueAtTime(0.001, now + n.t);
+          gain.gain.linearRampToValueAtTime(0.24, now + n.t + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + n.t);
+          osc.stop(now + n.t + n.d);
+        });
+      }
+
+      // 賞状表示時の祝福メロディ
+      playCelebrationMelody() {
+        const ctx = this.getContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const melody = [
+          { f: 523.25, t: 0.00, d: 0.16 }, // ド
+          { f: 659.25, t: 0.16, d: 0.16 }, // ミ
+          { f: 783.99, t: 0.32, d: 0.16 }, // ソ
+          { f: 1046.50, t: 0.48, d: 0.28 }, // 高いド
+          { f: 880.00, t: 0.78, d: 0.18 }, // ラ
+          { f: 1046.50, t: 0.96, d: 0.55 }  // 高いド
+        ];
+        melody.forEach((m) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(m.f, now + m.t);
+          gain.gain.setValueAtTime(0.001, now + m.t);
+          gain.gain.linearRampToValueAtTime(0.22, now + m.t + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + m.t + m.d);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + m.t);
+          osc.stop(now + m.t + m.d);
+        });
+      }
+
+      // スクショシャッター音
+      playShutter() {
+        const ctx = this.getContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const size = ctx.sampleRate * 0.12;
+        const buf = ctx.createBuffer(1, size, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < size; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.025));
+        }
+        const src1 = ctx.createBufferSource();
+        src1.buffer = buf;
+        const g1 = ctx.createGain();
+        g1.gain.setValueAtTime(0.26, now);
+        g1.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        src1.connect(g1);
+        g1.connect(ctx.destination);
+        src1.start(now);
+
+        const src2 = ctx.createBufferSource();
+        src2.buffer = buf;
+        const g2 = ctx.createGain();
+        g2.gain.setValueAtTime(0.3, now + 0.065);
+        g2.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        src2.connect(g2);
+        g2.connect(ctx.destination);
+        src2.start(now + 0.065);
+      }
+    }
+
+    const sound = new GentleSoundEngine();
+
+    /**
+     * =========================================================================
+     * 2. 立体ピンクハート＆立体黄金スター SVG ジェネレーター
+     * =========================================================================
+     */
+    function createRewardSVG(uid, isEmpty = false, withCrown = false, theme = appState.theme) {
+      if (theme === 'star') {
+        return createStarSVG(uid, isEmpty, withCrown);
+      }
+      return createHeartSVG(uid, isEmpty, withCrown);
+    }
+
+    function createHeartSVG(uid, isEmpty, withCrown) {
+      if (isEmpty) {
+        return `
+          <svg viewBox="0 0 100 92" class="w-full h-full block">
+            <path
+              d="M50 84 C50 84 8 56 8 28 C8 14 19 5 31 5 C40 5 47 10 50 17 C53 10 60 5 69 5 C81 5 92 14 92 28 C92 56 50 84 50 84 Z"
+              fill="#fce7f3"
+              stroke="#f9a8d4"
+              stroke-width="5"
+              stroke-dasharray="8 5"
+              stroke-linejoin="round"
+            />
+          </svg>
+        `;
+      }
+
+      const viewBox = withCrown ? '0 -24 100 120' : '0 0 100 94';
+      const crown = withCrown
+        ? `
+          <g transform="translate(50, -3)">
+            <path d="M-21 8 L-25 -11 L-11 -2 L0 -16 L11 -2 L25 -11 L21 8 Z" fill="url(#crG_${uid})" stroke="#b45309" stroke-width="2.2" stroke-linejoin="round" />
+            <rect x="-21" y="6" width="42" height="5.5" rx="2.5" fill="#f59e0b" stroke="#b45309" stroke-width="1.8" />
+            <circle cx="0" cy="-4" r="2.8" fill="#f43f5e" />
+            <circle cx="-13" cy="0" r="2.1" fill="#38bdf8" />
+            <circle cx="13" cy="0" r="2.1" fill="#38bdf8" />
+          </g>
+        `
+        : '';
+
+      return `
+        <svg viewBox="${viewBox}" class="w-full h-full block drop-shadow-[0_5px_8px_rgba(236,72,153,0.34)]">
+          <defs>
+            <radialGradient id="hBody_${uid}" cx="36%" cy="28%" r="72%">
+              <stop offset="0%" stop-color="#ffd6e7" />
+              <stop offset="45%" stop-color="#ff8fb8" />
+              <stop offset="85%" stop-color="#f46098" />
+              <stop offset="100%" stop-color="#db447d" />
+            </radialGradient>
+            <linearGradient id="crG_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fef08a" />
+              <stop offset="50%" stop-color="#facc15" />
+              <stop offset="100%" stop-color="#eab308" />
+            </linearGradient>
+          </defs>
+          ${crown}
+          <path
+            d="M50 86 C50 86 7 57 7 28 C7 13 18 4 31 4 C40 4 47 9 50 17 C53 9 60 4 69 4 C82 4 93 13 93 28 C93 57 50 86 50 86 Z"
+            fill="url(#hBody_${uid})"
+            stroke="#e8528a"
+            stroke-width="2.5"
+            stroke-linejoin="round"
+          />
+          <ellipse cx="28" cy="22" rx="10" ry="5.5" transform="rotate(-28 28 22)" fill="#ffffff" opacity="0.82" />
+          <circle cx="20" cy="32" r="2.8" fill="#ffffff" opacity="0.68" />
+        </svg>
+      `;
+    }
+
+    function createStarSVG(uid, isEmpty, withCrown) {
+      if (isEmpty) {
+        return `
+          <svg viewBox="0 0 100 96" class="w-full h-full block">
+            <path
+              d="M50 6 L63 33 L93 37 L71 58 L76 88 L50 74 L24 88 L29 58 L7 37 L37 33 Z"
+              fill="#fef9c3"
+              stroke="#fcd34d"
+              stroke-width="5"
+              stroke-dasharray="7 5"
+              stroke-linejoin="round"
+            />
+          </svg>
+        `;
+      }
+
+      const viewBox = withCrown ? '0 -24 100 122' : '0 0 100 96';
+      const crown = withCrown
+        ? `
+          <g transform="translate(50, -4)">
+            <path d="M-21 8 L-25 -11 L-11 -2 L0 -16 L11 -2 L25 -11 L21 8 Z" fill="url(#sCr_${uid})" stroke="#9d174d" stroke-width="2.2" stroke-linejoin="round" />
+            <rect x="-21" y="6" width="42" height="5.5" rx="2.5" fill="#f59e0b" stroke="#b45309" stroke-width="1.8" />
+            <circle cx="0" cy="-4" r="2.8" fill="#fef08a" />
+            <circle cx="-13" cy="0" r="2.1" fill="#38bdf8" />
+            <circle cx="13" cy="0" r="2.1" fill="#38bdf8" />
+          </g>
+        `
+        : '';
+
+      return `
+        <svg viewBox="${viewBox}" class="w-full h-full block drop-shadow-[0_5px_8px_rgba(245,158,11,0.38)]">
+          <defs>
+            <radialGradient id="sBody_${uid}" cx="38%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#fef9c3" />
+              <stop offset="45%" stop-color="#fde047" />
+              <stop offset="85%" stop-color="#facc15" />
+              <stop offset="100%" stop-color="#eab308" />
+            </radialGradient>
+            <linearGradient id="sCr_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fbcfe8" />
+              <stop offset="50%" stop-color="#f472b6" />
+              <stop offset="100%" stop-color="#db2777" />
+            </linearGradient>
+          </defs>
+          ${crown}
+          <path
+            d="M50 5 L63.5 32.5 L94 37 L72 58.5 L77 89 L50 74.5 L23 89 L28 58.5 L6 37 L36.5 32.5 Z"
+            fill="url(#sBody_${uid})"
+            stroke="#d97706"
+            stroke-width="3"
+            stroke-linejoin="round"
+          />
+          <ellipse cx="37" cy="35" rx="8.5" ry="4.5" transform="rotate(-24 37 35)" fill="#ffffff" opacity="0.85" />
+        </svg>
+      `;
+    }
+
+    /**
+     * =========================================================================
+     * 3. 現実の常識・属性統一・すべてひらがな分かち書き対応 問題生成エンジン
+     * =========================================================================
+     */
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function pickOne(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    // 厳密な序列配列から順序を保ったまま count 個を取り出す（indexが小さいほど上位）
+    function pickOrdered(list, count) {
+      const idxs = shuffle(list.map((_, i) => i))
+        .slice(0, count)
+        .sort((a, b) => a - b);
+      return idxs.map((i) => list[i]);
+    }
+
+    // 現実の常識序列マスタ（左に行くほど上位・速い・厚い・高い・大きい）
+    const REAL_ORDERS = {
+      animalSpeed: ['ちーたー', 'うま', 'いぬ', 'うさぎ', 'りす', 'かめ'],
+      bookThickness: ['じてん', 'ずかん', 'えほん', 'のーと', 'おりがみ'],
+      vehicleSpeed: ['しんかんせん', 'とっきゅう', 'ふつう でんしゃ', 'じてんしゃ', 'あるく'],
+      animalHeight: ['きりん', 'ぞう', 'くま', 'いぬ', 'ねこ', 'ねずみ'],
+      fruitSize: ['すいか', 'りんご', 'みかん', 'さくらんぼ']
+    };
+
+    // 属性を1つに統一した形容詞グループ（混ぜない）
+    const COLOR_ATTRS = [
+      ['あかい', 'あおい', 'きいろい', 'みどり の'],
+      ['しろい', 'くろい', 'ももいろ の', 'ちゃいろい']
+    ];
+    const SIZE_ATTRS = ['おおきい', 'ちゅうくらい の', 'ちいさい'];
+
+    // 選択肢がすべて異なり、正解が含まれることを検証するヘルパー
+    function finalizeQuestion(text, choices, answer) {
+      const uniqueChoices = Array.from(new Set(choices));
+      if (uniqueChoices.length !== choices.length || uniqueChoices.length < 3 || !uniqueChoices.includes(answer)) {
+        throw new Error('Invalid choices generated');
+      }
+      return {
+        text,
+        choices: shuffle(uniqueChoices),
+        answer
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 【やさしい こーす】3つの要素の比較（3択）
+    // -------------------------------------------------------------------------
+    const easyTemplates = [
+      // 1. どうぶつ の はやさ（ちーたー > うま > いぬ > うさぎ > りす > かめ）
+      () => {
+        const [a, b, c] = pickOrdered(REAL_ORDERS.animalSpeed, 3);
+        const askFast = Math.random() < 0.5;
+        const s1 = `${a} は ${b} よりも はやく はしります。`;
+        const s2 = `${c} は ${b} よりも おそく はしります。`;
+        const lines = shuffle([s1, s2]);
+        const q = askFast ? 'いちばん はやい どうぶつ は どれ ですか？' : 'いちばん おそい どうぶつ は どれ ですか？';
+        return finalizeQuestion(
+          `3ひき の どうぶつ が かけっこ を します。<br>${lines[0]}<br>${lines[1]}<br>${q}`,
+          [a, b, c],
+          askFast ? a : c
+        );
+      },
+
+      // 2. ほん の あつさ（じてん > ずかん > えほん > のーと > おりがみ）
+      () => {
+        const [a, b, c] = pickOrdered(REAL_ORDERS.bookThickness, 3);
+        const askThick = Math.random() < 0.5;
+        const s1 = `${a} は ${b} よりも あつい です。`;
+        const s2 = `${c} は ${b} よりも うすい です。`;
+        const lines = shuffle([s1, s2]);
+        const q = askThick ? 'いちばん あつい のは どれ ですか？' : 'いちばん うすい のは どれ ですか？';
+        return finalizeQuestion(
+          `つくえ に 3つ の もの が あります。<br>${lines[0]} ${lines[1]}<br>${q}`,
+          [a, b, c],
+          askThick ? a : c
+        );
+      },
+
+      // 3. のりもの・いどう の はやさ（しんかんせん > とっきゅう > ふつう でんしゃ > じてんしゃ > あるく）
+      () => {
+        const [a, b, c] = pickOrdered(REAL_ORDERS.vehicleSpeed, 3);
+        const askFast = Math.random() < 0.5;
+        const s1 = `${a} は ${b} よりも はやい です。`;
+        const s2 = `${c} は ${b} よりも おそい です。`;
+        const lines = shuffle([s1, s2]);
+        const q = askFast ? 'いちばん はやい のは どれ ですか？' : 'いちばん おそい のは どれ ですか？';
+        return finalizeQuestion(
+          `3つ の すすみかた を くらべ ました。<br>${lines[0]} ${lines[1]}<br>${q}`,
+          [a, b, c],
+          askFast ? a : c
+        );
+      },
+
+      // 4. どうぶつ の せ の たかさ（きりん > ぞう > くま > いぬ > ねこ > ねずみ）
+      () => {
+        const [a, b, c] = pickOrdered(REAL_ORDERS.animalHeight, 3);
+        const askTall = Math.random() < 0.5;
+        const s1 = `${a} は ${b} よりも せ が たかい です。`;
+        const s2 = `${c} は ${b} よりも せ が ひくい です。`;
+        const lines = shuffle([s1, s2]);
+        const q = askTall ? 'いちばん せ が たかい のは どれ ですか？' : 'いちばん せ が ひくい のは どれ ですか？';
+        return finalizeQuestion(
+          `3ひき の どうぶつ が せくらべ を しました。<br>${lines[0]} ${lines[1]}<br>${q}`,
+          [a, b, c],
+          askTall ? a : c
+        );
+      },
+
+      // 5. くだもの の おおきさ（すいか > りんご > みかん > さくらんぼ）
+      () => {
+        const [a, b, c] = pickOrdered(REAL_ORDERS.fruitSize, 3);
+        const askBig = Math.random() < 0.5;
+        const s1 = `${a} は ${b} よりも おおきい です。`;
+        const s2 = `${c} は ${b} よりも ちいさい です。`;
+        const lines = shuffle([s1, s2]);
+        const q = askBig ? 'いちばん おおきい くだもの は どれ ですか？' : 'いちばん ちいさい くだもの は どれ ですか？';
+        return finalizeQuestion(
+          `3つ の くだもの が あります。<br>${lines[0]} ${lines[1]}<br>${q}`,
+          [a, b, c],
+          askBig ? a : c
+        );
+      },
+
+      // 6. こっぷ の くらべっこ（大きさだけ、または色だけで完全統一）
+      () => {
+        const useSize = Math.random() < 0.5;
+        const askBig = Math.random() < 0.5;
+        if (useSize) {
+          const [big, mid, small] = SIZE_ATTRS;
+          const items = [`${big} こっぷ`, `${mid} こっぷ`, `${small} こっぷ`];
+          const s1 = `${items[0]} は ${items[1]} よりも おおきい です。`;
+          const s2 = `${items[2]} は ${items[1]} よりも ちいさい です。`;
+          const lines = shuffle([s1, s2]);
+          const q = askBig ? 'いちばん おおきい こっぷ は どれ ですか？' : 'いちばん ちいさい こっぷ は どれ ですか？';
+          return finalizeQuestion(
+            `3つ の こっぷ が ならんで います。<br>${lines[0]} ${lines[1]}<br>${q}`,
+            items,
+            askBig ? items[0] : items[2]
+          );
+        } else {
+          const cols = shuffle(pickOne(COLOR_ATTRS)).slice(0, 3);
+          const items = cols.map((col) => `${col} こっぷ`);
+          const s1 = `${items[0]} は ${items[1]} よりも おおきい です。`;
+          const s2 = `${items[2]} は ${items[1]} よりも ちいさい です。`;
+          const lines = shuffle([s1, s2]);
+          const q = askBig ? 'いちばん おおきい こっぷ は どれ ですか？' : 'いちばん ちいさい こっぷ は どれ ですか？';
+          return finalizeQuestion(
+            `3つ の こっぷ が ならんで います。<br>${lines[0]} ${lines[1]}<br>${q}`,
+            items,
+            askBig ? items[0] : items[2]
+          );
+        }
+      },
+
+      // 7. いろがみ の かさなり（色だけで統一）
+      () => {
+        const cols = shuffle(['あかいろ', 'あおいろ', 'きいろ', 'みどりいろ', 'しろいろ', 'ももいろ']).slice(0, 3);
+        const [top, mid, bot] = cols;
+        const askTop = Math.random() < 0.5;
+        const s1 = `${bot} の いろがみ の うえ に ${mid} の いろがみ が あります。`;
+        const s2 = `${mid} の いろがみ の うえ に ${top} の いろがみ が あります。`;
+        const lines = shuffle([s1, s2]);
+        const q = askTop ? 'いちばん うえ に ある いろがみ は なにいろ ですか？' : 'いちばん した に ある いろがみ は なにいろ ですか？';
+        return finalizeQuestion(
+          `いろがみ が 3まい かさなって います。<br>${lines[0]}<br>${lines[1]}<br>${q}`,
+          [top, mid, bot],
+          askTop ? top : bot
+        );
+      },
+
+      // 8. どんぐり の かずくらべ（3にん の ともだち）
+      () => {
+        const names = shuffle(['あおい さん', 'はるき さん', 'ゆい さん', 'そうた さん', 'さくら さん', 'りく さん']).slice(0, 3);
+        const [n1, n2, n3] = names;
+        const askMany = Math.random() < 0.5;
+        const s1 = `${n1} は ${n2} よりも おおく もって います。`;
+        const s2 = `${n3} は ${n2} よりも すくなく もって います。`;
+        const lines = shuffle([s1, s2]);
+        const q = askMany ? 'いちばん おおく もって いる のは だれ ですか？' : 'いちばん すくなく もって いる のは だれ ですか？';
+        return finalizeQuestion(
+          `3にん で どんぐり を ひろいました。<br>${lines[0]} ${lines[1]}<br>${q}`,
+          [n1, n2, n3],
+          askMany ? n1 : n3
+        );
+      }
+    ];
+
+    // -------------------------------------------------------------------------
+    // 【ふつう こーす】4つの比較・なんばんめ・お店で売れた数・電車に乗った人数（4択）
+    // -------------------------------------------------------------------------
+    const normalTemplates = [
+      // 1. 4ひき の どうぶつ の はやさ（ちーたー > うま > いぬ > うさぎ > りす > かめ）
+      () => {
+        const [a1, a2, a3, a4] = pickOrdered(REAL_ORDERS.animalSpeed, 4);
+        const askSecond = Math.random() < 0.5;
+        const text = `4ひき の どうぶつ が かけっこ を します。<br>${a1} は いちばん はやく ${a4} は いちばん おそい です。<br>${a2} は ${a3} よりも はやく はしります。<br>${askSecond ? '2ばんめ に はやい どうぶつ は どれ ですか？' : '3ばんめ に はやい どうぶつ は どれ ですか？'}`;
+        return finalizeQuestion(text, [a1, a2, a3, a4], askSecond ? a2 : a3);
+      },
+
+      // 2. 4つ の ほん の あつさ（じてん > ずかん > えほん > のーと > おりがみ）
+      () => {
+        const [b1, b2, b3, b4] = pickOrdered(REAL_ORDERS.bookThickness, 4);
+        const askSecond = Math.random() < 0.5;
+        const text = `つくえ に 4つ の もの が あります。<br>${b3} は ${b4} よりも あつい です。<br>${b2} は ${b3} よりも あつく ${b1} よりも うすい です。<br>${askSecond ? '2ばんめ に あつい のは どれ ですか？' : '3ばんめ に あつい のは どれ ですか？'}`;
+        return finalizeQuestion(text, [b1, b2, b3, b4], askSecond ? b2 : b3);
+      },
+
+      // 3. 4つ の のりもの の はやさ（しんかんせん > とっきゅう > ふつう でんしゃ > じてんしゃ > あるく）
+      () => {
+        const [v1, v2, v3, v4] = pickOrdered(REAL_ORDERS.vehicleSpeed, 4);
+        const askSecond = Math.random() < 0.5;
+        const text = `4つ の すすみかた を くらべ ました。<br>${v2} は ${v3} よりも はやく ${v1} よりも おそい です。<br>${v4} は ${v3} よりも おそい です。<br>${askSecond ? '2ばんめ に はやい のは どれ ですか？' : '3ばんめ に はやい のは どれ ですか？'}`;
+        return finalizeQuestion(text, [v1, v2, v3, v4], askSecond ? v2 : v3);
+      },
+
+      // 4. 4つ の くだもの の おおきさ（すいか > りんご > みかん > さくらんぼ）
+      () => {
+        const [f1, f2, f3, f4] = REAL_ORDERS.fruitSize;
+        const askSecond = Math.random() < 0.5;
+        const text = `4つ の くだもの が あります。<br>${f3} は ${f4} よりも おおきい です。<br>${f2} は ${f3} よりも おおきく ${f1} よりも ちいさい です。<br>${askSecond ? '2ばんめ に おおきい くだもの は どれ ですか？' : '3ばんめ に おおきい くだもの は どれ ですか？'}`;
+        return finalizeQuestion(text, [f1, f2, f3, f4], askSecond ? f2 : f3);
+      },
+
+      // 5. ひだり から 2ばんめ / 3ばんめ（4にん の せき）
+      () => {
+        const names = shuffle(['ゆみこ さん', 'かおる さん', 'よしみ さん', 'かよこ さん', 'まりこ さん', 'はるな さん']);
+        const [p1, p2, p3, p4] = names;
+        const askSecond = Math.random() < 0.5;
+        const text = `4にん で えいがかん に いきました。<br>ひだり から じゅん に ${p1} と ${p2} が すわりました。<br>みぎはし には ${p4} が すわり ${p2} の みぎどなり に ${p3} が すわりました。<br>${askSecond ? 'ひだり から 2ばんめ に すわって いる のは だれ ですか？' : 'ひだり から 3ばんめ に すわって いる のは だれ ですか？'}`;
+        return finalizeQuestion(text, [p1, p2, p3, p4], askSecond ? p2 : p3);
+      },
+
+      // 6. うえ から 2ばんめ / 3ばんめ（4まい の いろがみ・色だけで統一）
+      () => {
+        const cols = shuffle(['あかいろ', 'あおいろ', 'きいろ', 'みどりいろ', 'しろいろ', 'ももいろ']);
+        const [c1, c2, c3, c4] = cols;
+        const askSecond = Math.random() < 0.5;
+        const text = `いろがみ が 4まい かさなって います。<br>いちばん した は ${c4} で その すぐ うえ に ${c3} が あります。<br>いちばん うえ は ${c1} で ${c1} と ${c3} の あいだ に ${c2} が あります。<br>${askSecond ? 'うえ から 2ばんめ は なにいろ ですか？' : 'うえ から 3ばんめ は なにいろ ですか？'}`;
+        return finalizeQuestion(text, [c1, c2, c3, c4], askSecond ? c2 : c3);
+      },
+
+      // 7. おみせ で うれた かず（さくらもち・ひらがな表記・4択）
+      () => {
+        const base = pickOne([5, 6, 7]);
+        const text = `こうえん の まえ に おかしやさん が あります。<br>きのう さくらもち が ${base}こ うれました。2にちまえ は きのう よりも 2こ おおく うれました。<br>きょう は きのう よりも 1こ すくなく うれました。3にちまえ は きょう よりも 4こ おおく うれました。<br>2ばんめ に よく うれた のは いつ ですか？`;
+        return finalizeQuestion(text, ['きょう', 'きのう', '2にちまえ', '3にちまえ'], '2にちまえ');
+      },
+
+      // 8. でんしゃ に のった にんずう（4りょうへんせい・4択）
+      () => {
+        const set = pickOne([
+          { c1: 0, c2: 10, c3: 8, c4: 5 },
+          { c1: 2, c2: 11, c3: 7, c4: 4 },
+          { c1: 1, c2: 12, c3: 9, c4: 6 }
+        ]);
+        const text = `でんしゃ が 4りょう で はしって います。<br>まえ から 2ばんめ の しゃりょう には ${set.c2}にん のって いました。いちばん うしろ には ${set.c4}にん いました。<br>せんとう しゃりょう には ${set.c1}にん で うしろ から 2ばんめ には ${set.c3}にん のって いました。<br>いちばん おおく のって いた のは まえ から なんばんめ ですか？`;
+        return finalizeQuestion(text, ['1ばんめ', '2ばんめ', '3ばんめ', '4ばんめ'], '2ばんめ');
+      },
+
+      // 9. 4ほん の えんぴつ の ながさ（色だけで完全統一・4択）
+      () => {
+        const cols = shuffle(pickOne(COLOR_ATTRS));
+        const [e1, e2, e3, e4] = cols.map((col) => `${col} えんぴつ`);
+        const text = `つくえ に 4ほん の えんぴつ が あります。<br>${e1} が いちばん ながく ${e4} が いちばん みじかい です。<br>${e2} は ${e3} よりも ながい です。<br>2ばんめ に ながい えんぴつ は どれ ですか？`;
+        return finalizeQuestion(text, [e1, e2, e3, e4], e2);
+      },
+
+      // 10. 4つ の はこ の おもさ（色だけで完全統一・4択）
+      () => {
+        const cols = shuffle(pickOne(COLOR_ATTRS));
+        const [b1, b2, b3, b4] = cols.map((col) => `${col} はこ`);
+        const text = `4つ の はこ が あります。<br>${b1} が いちばん おもく ${b4} が いちばん かるい です。<br>${b2} は ${b3} よりも おもい です。<br>3ばんめ に おもい はこ は どれ ですか？`;
+        return finalizeQuestion(text, [b1, b2, b3, b4], b3);
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * 4. アプリケーション状態管理＆画面遷移ロジック
+     * =========================================================================
+     */
+    const appState = {
+      theme: 'heart',         // 'heart' | 'star'
+      course: 'easy',         // 'easy' | 'normal'
+      questionNum: 1,
+      totalPoints: 0,         // 小さなマーク累計（10個ごとに大きなマーク1個に変身）
+      madeMistake: false,     // 現在の問題で誤答したか
+      currentQ: null,
+      locked: false,
+      lastTemplateIdx: -1
+    };
+
+    const dom = {
+      btnSoundToggle: document.getElementById('btn-sound-toggle'),
+      soundIcon: document.getElementById('sound-icon'),
+      soundLabel: document.getElementById('sound-label'),
+
+      screenTitle: document.getElementById('screen-title'),
+      screenQuiz: document.getElementById('screen-quiz'),
+      screenCertificate: document.getElementById('screen-certificate'),
+
+      titleSymbolLeft: document.getElementById('title-symbol-left'),
+      titleSymbolRight: document.getElementById('title-symbol-right'),
+      btnSelectHeart: document.getElementById('btn-select-heart'),
+      btnSelectStar: document.getElementById('btn-select-star'),
+      btnStartEasy: document.getElementById('btn-start-easy'),
+      btnStartNormal: document.getElementById('btn-start-normal'),
+
+      btnQuizToHome: document.getElementById('btn-quiz-to-home'),
+      quizCourseBadge: document.getElementById('quiz-course-badge'),
+      quizNumText: document.getElementById('quiz-num-text'),
+      gaugeBigList: document.getElementById('gauge-big-list'),
+      gaugeDivider: document.getElementById('gauge-divider'),
+      gaugeSmallList: document.getElementById('gauge-small-list'),
+      quizFeedbackPill: document.getElementById('quiz-feedback-pill'),
+      quizQuestionBody: document.getElementById('quiz-question-body'),
+      quizChoicesGrid: document.getElementById('quiz-choices-grid'),
+
+      transformOverlay: document.getElementById('transform-overlay'),
+      transformConvergeRing: document.getElementById('transform-converge-ring'),
+      transformBigSymbol: document.getElementById('transform-big-symbol'),
+      transformBannerText: document.getElementById('transform-banner-text'),
+
+      confettiContainer: document.getElementById('confetti-container'),
+      certRibbonTitle: document.getElementById('cert-ribbon-title'),
+      certSymbolsBox: document.getElementById('cert-symbols-box'),
+      certCountLabel: document.getElementById('cert-count-label'),
+      btnCertSave: document.getElementById('btn-cert-save'),
+      btnCertNext: document.getElementById('btn-cert-next'),
+      btnCertNextSub: document.getElementById('btn-cert-next-sub'),
+      btnCertHome: document.getElementById('btn-cert-home'),
+      saveToast: document.getElementById('save-toast'),
+      shutterFlash: document.getElementById('shutter-flash')
+    };
+
+    function getThemeLabels() {
+      return appState.theme === 'star'
+        ? { noun: 'ほし', icon: '★' }
+        : { noun: 'はーと', icon: '♥' };
+    }
+
+    function updateThemeDisplay() {
+      const isHeart = appState.theme === 'heart';
+      if (isHeart) {
+        dom.btnSelectHeart.className =
+          'btn-3d flex items-center gap-[8px] px-[24px] py-[6px] rounded-full font-black text-[23px] border-[3px] bg-rose-100 border-rose-400 text-rose-950 shadow-sm scale-105 cursor-pointer';
+        dom.btnSelectStar.className =
+          'btn-3d flex items-center gap-[8px] px-[24px] py-[6px] rounded-full font-black text-[23px] border-[3px] bg-slate-50 border-slate-200 text-slate-500 hover:bg-amber-50 cursor-pointer';
+      } else {
+        dom.btnSelectStar.className =
+          'btn-3d flex items-center gap-[8px] px-[24px] py-[6px] rounded-full font-black text-[23px] border-[3px] bg-amber-100 border-amber-400 text-amber-950 shadow-sm scale-105 cursor-pointer';
+        dom.btnSelectHeart.className =
+          'btn-3d flex items-center gap-[8px] px-[24px] py-[6px] rounded-full font-black text-[23px] border-[3px] bg-slate-50 border-slate-200 text-slate-500 hover:bg-rose-50 cursor-pointer';
+      }
+
+      dom.titleSymbolLeft.innerHTML = createRewardSVG('titleL', false, false);
+      dom.titleSymbolRight.innerHTML = createRewardSVG('titleR', false, false);
+    }
+
+    function updateSoundDisplay() {
+      if (sound.enabled) {
+        dom.soundIcon.innerHTML = `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full text-amber-500">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="#fbbf24"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+        `;
+        dom.soundLabel.textContent = 'おと あり';
+        dom.btnSoundToggle.classList.remove('opacity-70');
+      } else {
+        dom.soundIcon.innerHTML = `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full text-slate-400">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="#cbd5e1"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        `;
+        dom.soundLabel.textContent = 'おと なし';
+        dom.btnSoundToggle.classList.add('opacity-70');
+      }
+    }
+
+    function switchScreen(target) {
+      dom.screenTitle.classList.add('hidden');
+      dom.screenQuiz.classList.add('hidden');
+      dom.screenCertificate.classList.add('hidden');
+      target.classList.remove('hidden');
+    }
+
+    // ポイントゲージを描画（added: 今回新たに獲得した個数 0, 1, 2）
+    function renderPointsGauge(added = 0) {
+      const bigCount = Math.floor(appState.totalPoints / 10);
+      const smallCount = appState.totalPoints % 10;
+
+      dom.gaugeBigList.innerHTML = '';
+      if (bigCount > 0) {
+        dom.gaugeDivider.classList.remove('hidden');
+        const showMax = Math.min(bigCount, 5);
+        for (let i = 0; i < showMax; i++) {
+          const item = document.createElement('div');
+          item.className = 'w-[48px] h-[48px] animate-float';
+          item.innerHTML = createRewardSVG(`gBig_${i}_${appState.theme}`, false, true);
+          dom.gaugeBigList.appendChild(item);
+        }
+        if (bigCount > 5) {
+          const mult = document.createElement('span');
+          mult.className = 'text-[20px] font-black text-pink-600 ml-[4px]';
+          mult.textContent = `×${bigCount}`;
+          dom.gaugeBigList.appendChild(mult);
+        }
+      } else {
+        dom.gaugeDivider.classList.add('hidden');
+      }
+
+      dom.gaugeSmallList.innerHTML = '';
+      for (let i = 0; i < 10; i++) {
+        const active = i < smallCount;
+        const slot = document.createElement('div');
+        slot.className = 'w-[30px] h-[30px] flex items-center justify-center';
+        if (active && added > 0 && i >= smallCount - added) {
+          slot.classList.add('animate-pop');
+          slot.style.animationDelay = `${(i - (smallCount - added)) * 0.12}s`;
+        }
+        slot.innerHTML = createRewardSVG(`gSmall_${i}_${active}_${appState.theme}`, !active, false);
+        dom.gaugeSmallList.appendChild(slot);
+      }
+    }
+
+    let pillTimer = null;
+    function showFeedbackPill(text, styleType) {
+      if (pillTimer) clearTimeout(pillTimer);
+      dom.quizFeedbackPill.textContent = text;
+      dom.quizFeedbackPill.className =
+        'transition-all duration-200 absolute -top-[24px] px-[34px] py-[8px] rounded-full font-black text-[23px] shadow-md z-20 opacity-100 scale-100';
+
+      if (styleType === 'double') {
+        dom.quizFeedbackPill.classList.add('bg-gradient-to-r', 'from-rose-500', 'to-pink-500', 'text-white', 'border-[3px]', 'border-amber-200');
+      } else if (styleType === 'single') {
+        dom.quizFeedbackPill.classList.add('bg-rose-500', 'text-white', 'border-[3px]', 'border-rose-200');
+      } else {
+        dom.quizFeedbackPill.classList.add('bg-amber-400', 'text-amber-950', 'border-[3px]', 'border-white');
+      }
+
+      pillTimer = setTimeout(() => {
+        dom.quizFeedbackPill.classList.remove('opacity-100', 'scale-100');
+        dom.quizFeedbackPill.classList.add('opacity-0', 'scale-95');
+      }, 1500);
+    }
+
+    // 新しい問題を生成して画面にセット
+    function setupNextQuestion() {
+      appState.locked = false;
+      appState.madeMistake = false;
+      dom.quizFeedbackPill.classList.remove('opacity-100');
+      dom.quizFeedbackPill.classList.add('opacity-0');
+
+      const pool = appState.course === 'easy' ? easyTemplates : normalTemplates;
+      let idx = Math.floor(Math.random() * pool.length);
+      if (idx === appState.lastTemplateIdx && pool.length > 1) {
+        idx = (idx + 1) % pool.length;
+      }
+      appState.lastTemplateIdx = idx;
+
+      const qData = pool[idx]();
+      appState.currentQ = qData;
+
+      dom.quizNumText.textContent = appState.questionNum;
+      dom.quizQuestionBody.innerHTML = qData.text;
+
+      const choiceCount = qData.choices.length;
+      dom.quizChoicesGrid.style.gridTemplateColumns = `repeat(${choiceCount}, 1fr)`;
+      dom.quizChoicesGrid.style.gap = choiceCount === 4 ? '20px' : '28px';
+
+      dom.quizChoicesGrid.innerHTML = '';
+      const btnStyles = [
+        'from-white to-amber-50/80 border-amber-300 hover:border-amber-400 shadow-[0_8px_0_#fcd34d]',
+        'from-white to-sky-50/80 border-sky-300 hover:border-sky-400 shadow-[0_8px_0_#7dd3fc]',
+        'from-white to-emerald-50/80 border-emerald-300 hover:border-emerald-400 shadow-[0_8px_0_#6ee7b7]',
+        'from-white to-purple-50/80 border-purple-300 hover:border-purple-400 shadow-[0_8px_0_#d8b4fe]'
+      ];
+
+      const fontSizeClass = choiceCount === 4 ? 'text-[26px]' : 'text-[30px]';
+      const padClass = choiceCount === 4 ? 'px-[14px] py-[14px]' : 'px-[22px] py-[14px]';
+
+      qData.choices.forEach((choiceStr, index) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn-3d relative w-full h-full flex items-center justify-center bg-gradient-to-b ${btnStyles[index % btnStyles.length]} border-[5px] rounded-[28px] ${padClass} text-slate-800 font-black ${fontSizeClass} tracking-[0.04em] cursor-pointer`;
+        btn.innerHTML = `
+          <span class="absolute top-[10px] left-[12px] w-[32px] h-[32px] rounded-full bg-slate-100 border-2 border-slate-300 text-slate-500 text-[16px] flex items-center justify-center font-bold">
+            ${index + 1}
+          </span>
+          <span class="leading-snug text-center">${choiceStr}</span>
+        `;
+        btn.addEventListener('click', () => handleAnswerClick(btn, choiceStr));
+        dom.quizChoicesGrid.appendChild(btn);
+      });
+    }
+
+    // 10個合体変身アニメーション
+    function runTransformSequence(onDone) {
+      const lbl = getThemeLabels();
+      dom.transformConvergeRing.innerHTML = '';
+      dom.transformBigSymbol.innerHTML = createRewardSVG(`trBig_${appState.theme}`, false, true);
+      dom.transformBigSymbol.classList.remove('animate-pop');
+      dom.transformBigSymbol.classList.add('opacity-0');
+      dom.transformBannerText.textContent = `ちいさな ${lbl.noun} が 10こ あつまって おおきな ${lbl.noun} に へんしん！`;
+
+      for (let i = 0; i < 10; i++) {
+        const angle = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const radius = 145;
+        const tx = `${Math.cos(angle) * radius}px`;
+        const ty = `${Math.sin(angle) * radius}px`;
+
+        const item = document.createElement('div');
+        item.className = 'absolute w-[52px] h-[52px] animate-converge';
+        item.style.setProperty('--tx', tx);
+        item.style.setProperty('--ty', ty);
+        item.innerHTML = createRewardSVG(`trSm_${i}_${appState.theme}`, false, false);
+        dom.transformConvergeRing.appendChild(item);
+      }
+
+      dom.transformOverlay.classList.remove('hidden');
+
+      setTimeout(() => {
+        sound.playTransformFanfare();
+        dom.transformBigSymbol.classList.remove('opacity-0');
+        dom.transformBigSymbol.classList.add('animate-pop');
+      }, 720);
+
+      setTimeout(() => {
+        dom.transformOverlay.classList.add('hidden');
+        onDone();
+      }, 2700);
+    }
+
+    // 選択肢クリック時の正誤判定
+    function handleAnswerClick(btnEl, selectedStr) {
+      if (appState.locked) return;
+
+      const isCorrect = selectedStr === appState.currentQ.answer;
+      const lbl = getThemeLabels();
+
+      if (isCorrect) {
+        appState.locked = true;
+        const gain = appState.madeMistake ? 1 : 2;
+        const prevBig = Math.floor(appState.totalPoints / 10);
+
+        appState.totalPoints += gain;
+        const nextBig = Math.floor(appState.totalPoints / 10);
+        const evolved = nextBig > prevBig;
+
+        btnEl.classList.remove('border-amber-300', 'border-sky-300', 'border-emerald-300', 'border-purple-300');
+        btnEl.classList.add('!bg-gradient-to-b', '!from-pink-100', '!to-rose-200', '!border-rose-500', '!text-rose-950', 'animate-correct');
+
+        sound.playChime(gain === 2);
+        if (gain === 2) {
+          showFeedbackPill('だいせいかい！ 2こ げっと！', 'double');
+        } else {
+          showFeedbackPill('せいかい！ 1こ げっと！', 'single');
+        }
+
+        if (evolved) {
+          // 10個満タンを一旦ゲージに表示してから合体変身へ
+          dom.gaugeSmallList.innerHTML = '';
+          for (let i = 0; i < 10; i++) {
+            const slot = document.createElement('div');
+            slot.className = 'w-[30px] h-[30px] flex items-center justify-center animate-pop';
+            slot.innerHTML = createRewardSVG(`full_${i}_${appState.theme}`, false, false);
+            dom.gaugeSmallList.appendChild(slot);
+          }
+
+          setTimeout(() => {
+            runTransformSequence(() => {
+              showCertificateView();
+            });
+          }, 700);
+        } else {
+          renderPointsGauge(gain);
+          setTimeout(() => {
+            appState.questionNum += 1;
+            setupNextQuestion();
+          }, 1250);
+        }
+      } else {
+        // 不正解：×は出さず、左右にぶるっと震えてやさしいポヨン音
+        appState.madeMistake = true;
+        sound.playPoyon();
+
+        btnEl.classList.remove('animate-shake');
+        void btnEl.offsetWidth;
+        btnEl.classList.add('animate-shake', 'opacity-50');
+        btnEl.disabled = true;
+
+        showFeedbackPill('もう いちど かんがえて みよう！', 'retry');
+      }
+    }
+
+    // 紙吹雪の生成
+    function launchConfetti() {
+      dom.confettiContainer.innerHTML = '';
+      const palette = ['#f472b6', '#facc15', '#38bdf8', '#34d399', '#fb7185', '#c084fc'];
+      for (let i = 0; i < 32; i++) {
+        const piece = document.createElement('div');
+        piece.className = 'confetti-piece rounded-sm';
+        const w = 10 + Math.random() * 10;
+        piece.style.width = `${w}px`;
+        piece.style.height = `${w * 0.65}px`;
+        piece.style.left = `${Math.random() * 1280}px`;
+        piece.style.backgroundColor = palette[i % palette.length];
+        piece.style.animationDuration = `${3.2 + Math.random() * 3.0}s`;
+        piece.style.animationDelay = `${Math.random() * 2.2}s`;
+        dom.confettiContainer.appendChild(piece);
+      }
+    }
+
+    // 賞状画面の表示
+    function showCertificateView() {
+      const bigCount = Math.floor(appState.totalPoints / 10);
+      const lbl = getThemeLabels();
+
+      dom.certRibbonTitle.textContent = `${lbl.icon} しょうじょう ${lbl.icon}`;
+      dom.certCountLabel.textContent = `おおきな ${lbl.noun} ${bigCount}こ たっせい！`;
+      dom.btnCertNextSub.textContent = `${lbl.noun} を もったまま つぎへ`;
+
+      dom.certSymbolsBox.innerHTML = '';
+      const showNum = Math.min(bigCount, 3);
+      const boxSize = showNum === 1 ? 'w-[156px] h-[168px]' : showNum === 2 ? 'w-[116px] h-[126px]' : 'w-[92px] h-[100px]';
+
+      for (let i = 0; i < showNum; i++) {
+        const div = document.createElement('div');
+        div.className = `${boxSize} animate-float`;
+        div.style.animationDelay = `${i * 0.25}s`;
+        div.innerHTML = createRewardSVG(`certSym_${i}_${appState.theme}`, false, true);
+        dom.certSymbolsBox.appendChild(div);
+      }
+      if (bigCount > 3) {
+        const span = document.createElement('span');
+        span.className = 'text-[30px] font-black text-rose-600';
+        span.textContent = `×${bigCount}`;
+        dom.certSymbolsBox.appendChild(span);
+      }
+
+      launchConfetti();
+      switchScreen(dom.screenCertificate);
+      sound.playCelebrationMelody();
+    }
+
+    // コース新規開始
+    function startCourse(courseName) {
+      sound.playSelect();
+      appState.course = courseName;
+      appState.questionNum = 1;
+      appState.totalPoints = 0;
+      appState.lastTemplateIdx = -1;
+
+      if (courseName === 'easy') {
+        dom.quizCourseBadge.textContent = 'やさしい こーす';
+        dom.quizCourseBadge.className =
+          'bg-emerald-500 text-white font-black text-[19px] px-[20px] py-[8px] rounded-full shadow-sm';
+      } else {
+        dom.quizCourseBadge.textContent = 'ふつう こーす';
+        dom.quizCourseBadge.className =
+          'bg-sky-500 text-white font-black text-[19px] px-[20px] py-[8px] rounded-full shadow-sm';
+      }
+
+      renderPointsGauge(0);
+      setupNextQuestion();
+      switchScreen(dom.screenQuiz);
+    }
+
+    // 「つづきに ちょうせん」（ポイント維持）
+    function continueNextRound() {
+      sound.playSelect();
+      appState.questionNum += 1;
+      renderPointsGauge(0);
+      setupNextQuestion();
+      switchScreen(dom.screenQuiz);
+    }
+
+    /**
+     * =========================================================================
+     * 5. 横4:縦3（1200×900px）高精細PNG賞状ダウンロード描画
+     * =========================================================================
+     */
+    function drawCanvasCrownedHeart(ctx, cx, cy, size) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      const s = size / 100;
+
+      // 光輪
+      const glow = ctx.createRadialGradient(0, 0, 10 * s, 0, 0, 76 * s);
+      glow.addColorStop(0, 'rgba(254, 240, 138, 0.8)');
+      glow.addColorStop(0.6, 'rgba(251, 207, 232, 0.35)');
+      glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 76 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 王冠
+      ctx.save();
+      ctx.translate(0, -45 * s);
+      ctx.beginPath();
+      ctx.moveTo(-21 * s, 8 * s);
+      ctx.lineTo(-25 * s, -11 * s);
+      ctx.lineTo(-11 * s, -2 * s);
+      ctx.lineTo(0, -16 * s);
+      ctx.lineTo(11 * s, -2 * s);
+      ctx.lineTo(25 * s, -11 * s);
+      ctx.lineTo(21 * s, 8 * s);
+      ctx.closePath();
+      const cg = ctx.createLinearGradient(-25 * s, -16 * s, 25 * s, 10 * s);
+      cg.addColorStop(0, '#fef08a');
+      cg.addColorStop(0.5, '#facc15');
+      cg.addColorStop(1, '#eab308');
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.lineWidth = 2.2 * s;
+      ctx.strokeStyle = '#b45309';
+      ctx.stroke();
+
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect(-21 * s, 5 * s, 42 * s, 6 * s, 3 * s);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // ハート本体
+      ctx.shadowColor = 'rgba(236, 72, 153, 0.36)';
+      ctx.shadowBlur = size * 0.14;
+      ctx.shadowOffsetY = size * 0.08;
+
+      ctx.beginPath();
+      ctx.moveTo(0, 44 * s);
+      ctx.bezierCurveTo(0, 44 * s, -44 * s, 14 * s, -44 * s, -14 * s);
+      ctx.bezierCurveTo(-44 * s, -30 * s, -32 * s, -39 * s, -19 * s, -39 * s);
+      ctx.bezierCurveTo(-10 * s, -39 * s, -3 * s, -33 * s, 0, -25 * s);
+      ctx.bezierCurveTo(3 * s, -33 * s, 10 * s, -39 * s, 19 * s, -39 * s);
+      ctx.bezierCurveTo(32 * s, -39 * s, 44 * s, -30 * s, 44 * s, -14 * s);
+      ctx.bezierCurveTo(44 * s, 14 * s, 0, 44 * s, 0, 44 * s);
+      ctx.closePath();
+
+      const grad = ctx.createRadialGradient(-14 * s, -14 * s, 4 * s, 0, 6 * s, 52 * s);
+      grad.addColorStop(0, '#ffd6e7');
+      grad.addColorStop(0.45, '#ff8fb8');
+      grad.addColorStop(0.85, '#f46098');
+      grad.addColorStop(1, '#db447d');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 2.6 * s;
+      ctx.strokeStyle = '#e8528a';
+      ctx.stroke();
+
+      // ハイライト
+      ctx.save();
+      ctx.translate(-21 * s, -18 * s);
+      ctx.rotate((-28 * Math.PI) / 180);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 10 * s, 5.5 * s, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function drawCanvasCrownedStar(ctx, cx, cy, size) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      const s = size / 100;
+
+      const glow = ctx.createRadialGradient(0, 0, 10 * s, 0, 0, 78 * s);
+      glow.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+      glow.addColorStop(0.6, 'rgba(253, 224, 71, 0.35)');
+      glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 78 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 王冠
+      ctx.save();
+      ctx.translate(0, -47 * s);
+      ctx.beginPath();
+      ctx.moveTo(-21 * s, 8 * s);
+      ctx.lineTo(-25 * s, -11 * s);
+      ctx.lineTo(-11 * s, -2 * s);
+      ctx.lineTo(0, -16 * s);
+      ctx.lineTo(11 * s, -2 * s);
+      ctx.lineTo(25 * s, -11 * s);
+      ctx.lineTo(21 * s, 8 * s);
+      ctx.closePath();
+      const cg = ctx.createLinearGradient(-25 * s, -16 * s, 25 * s, 10 * s);
+      cg.addColorStop(0, '#fbcfe8');
+      cg.addColorStop(0.5, '#f472b6');
+      cg.addColorStop(1, '#db2777');
+      ctx.fillStyle = cg;
+      ctx.fill();
+      ctx.lineWidth = 2.2 * s;
+      ctx.strokeStyle = '#9d174d';
+      ctx.stroke();
+
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect(-21 * s, 5 * s, 42 * s, 6 * s, 3 * s);
+      ctx.fill();
+      ctx.strokeStyle = '#b45309';
+      ctx.stroke();
+      ctx.restore();
+
+      // スター本体
+      ctx.shadowColor = 'rgba(245, 158, 11, 0.38)';
+      ctx.shadowBlur = size * 0.14;
+      ctx.shadowOffsetY = size * 0.08;
+
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? 45 * s : 21 * s;
+        const angle = (i * Math.PI) / 5 - Math.PI / 2;
+        const x = Math.cos(angle) * r;
+        const y = Math.sin(angle) * r + 2 * s;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+
+      const grad = ctx.createRadialGradient(-12 * s, -12 * s, 4 * s, 0, 4 * s, 50 * s);
+      grad.addColorStop(0, '#fef9c3');
+      grad.addColorStop(0.45, '#fde047');
+      grad.addColorStop(0.85, '#facc15');
+      grad.addColorStop(1, '#eab308');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 3 * s;
+      ctx.strokeStyle = '#d97706';
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(-14 * s, -12 * s);
+      ctx.rotate((-24 * Math.PI) / 180);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8.5 * s, 4.5 * s, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function exportCertificatePNG() {
+      sound.playShutter();
+
+      dom.shutterFlash.classList.remove('hidden', 'animate-flash');
+      void dom.shutterFlash.offsetWidth;
+      dom.shutterFlash.classList.add('animate-flash');
+      setTimeout(() => dom.shutterFlash.classList.add('hidden'), 480);
+
+      const W = 1200;
+      const H = 900;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      const lbl = getThemeLabels();
+
+      // 背景グラデーション＋サンバースト
+      const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, 760);
+      bgGrad.addColorStop(0, '#ffffff');
+      bgGrad.addColorStop(0.6, '#fffbeb');
+      bgGrad.addColorStop(1, '#fef3c7');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      for (let i = 0; i < 18; i++) {
+        const a1 = (i / 18) * Math.PI * 2;
+        const a2 = ((i + 0.5) / 18) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 900, a1, a2);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.44)';
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 二重ゴールドフレーム＆破線装飾
+      ctx.lineWidth = 18;
+      ctx.strokeStyle = '#d97706';
+      ctx.strokeRect(18, 18, W - 36, H - 36);
+
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.strokeRect(36, 36, W - 72, H - 72);
+
+      ctx.save();
+      ctx.setLineDash([14, 10]);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.roundRect(54, 54, W - 108, H - 108, 28);
+      ctx.stroke();
+      ctx.restore();
+
+      // 四隅の星飾り
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = '900 46px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✦', 90, 90);
+      ctx.fillText('✦', W - 90, 90);
+      ctx.fillText('✦', 90, H - 90);
+      ctx.fillText('✦', W - 90, H - 90);
+
+      // 上部赤いリボンバナー
+      const ribbonW = 500;
+      const ribbonH = 66;
+      const rGrad = ctx.createLinearGradient(W / 2 - ribbonW / 2, 0, W / 2 + ribbonW / 2, 0);
+      rGrad.addColorStop(0, '#e11d48');
+      rGrad.addColorStop(0.5, '#ec4899');
+      rGrad.addColorStop(1, '#e11d48');
+      ctx.fillStyle = rGrad;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - ribbonW / 2, 82, ribbonW, ribbonH, 33);
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#fef08a';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 38px "Zen Maru Gothic", sans-serif';
+      ctx.fillText(`${lbl.icon}  しょうじょう  ${lbl.icon}`, W / 2, 116);
+
+      // 特大見出し
+      ctx.fillStyle = '#78350f';
+      ctx.font = '900 84px "Zen Maru Gothic", sans-serif';
+      ctx.fillText('よく がんばりました！', W / 2, 224);
+
+      ctx.fillStyle = '#e11d48';
+      ctx.font = '900 44px "Zen Maru Gothic", sans-serif';
+      ctx.fillText('いちばん さがし を くりあ したよ！', W / 2, 294);
+
+      // 中央シンボル群
+      const bigCount = Math.floor(appState.totalPoints / 10);
+      const showNum = Math.min(bigCount, 3);
+      const symSize = showNum === 1 ? 260 : showNum === 2 ? 190 : 145;
+      const spacing = showNum === 1 ? 0 : showNum === 2 ? 220 : 170;
+      const startX = 415 - ((showNum - 1) * spacing) / 2;
+
+      for (let i = 0; i < showNum; i++) {
+        if (appState.theme === 'star') {
+          drawCanvasCrownedStar(ctx, startX + i * spacing, 515, symSize);
+        } else {
+          drawCanvasCrownedHeart(ctx, startX + i * spacing, 515, symSize);
+        }
+      }
+
+      // 右側：はなまるハンコ
+      ctx.save();
+      ctx.translate(865, 450);
+      ctx.rotate((-6 * Math.PI) / 180);
+      ctx.fillStyle = 'rgba(254, 226, 226, 0.88)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 74, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#e11d48';
+      ctx.stroke();
+
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 56, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#e11d48';
+      ctx.font = '900 26px "Zen Maru Gothic", sans-serif';
+      ctx.fillText('はなまる', 0, 2);
+      ctx.restore();
+
+      // 右側：達成数ゴールドバッジ
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.roundRect(655, 555, 420, 72, 24);
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.stroke();
+
+      ctx.fillStyle = '#78350f';
+      ctx.font = '900 34px "Zen Maru Gothic", sans-serif';
+      ctx.fillText(`おおきな ${lbl.noun} ${bigCount}こ たっせい！`, 865, 593);
+
+      // 下部お祝いバナー
+      const bGrad = ctx.createLinearGradient(140, 0, W - 140, 0);
+      bGrad.addColorStop(0, '#fbbf24');
+      bGrad.addColorStop(0.5, '#fde047');
+      bGrad.addColorStop(1, '#fbbf24');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.roundRect(140, 725, W - 280, 76, 38);
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.fillStyle = '#78350f';
+      ctx.font = '900 38px "Zen Maru Gothic", sans-serif';
+      ctx.fillText('すごいね！ ぴかぴか の ちゃんぴおん！', W / 2, 764);
+
+      try {
+        const url = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.download = `ichiban_sagashi_${appState.theme}_${bigCount}.png`;
+        a.href = url;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+
+        dom.saveToast.classList.remove('opacity-0');
+        dom.saveToast.classList.add('opacity-100');
+        setTimeout(() => {
+          dom.saveToast.classList.remove('opacity-100');
+          dom.saveToast.classList.add('opacity-0');
+        }, 2400);
+      } catch (e) {
+        console.error('PNG save failed:', e);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 6. イベント登録・初期起動
+     * =========================================================================
+     */
+    dom.btnSoundToggle.addEventListener('click', () => {
+      sound.enabled = !sound.enabled;
+      updateSoundDisplay();
+      if (sound.enabled) sound.playSelect();
+    });
+
+    dom.btnSelectHeart.addEventListener('click', () => {
+      appState.theme = 'heart';
+      sound.playSelect();
+      updateThemeDisplay();
+    });
+
+    dom.btnSelectStar.addEventListener('click', () => {
+      appState.theme = 'star';
+      sound.playSelect();
+      updateThemeDisplay();
+    });
+
+    dom.btnStartEasy.addEventListener('click', () => startCourse('easy'));
+    dom.btnStartNormal.addEventListener('click', () => startCourse('normal'));
+
+    dom.btnQuizToHome.addEventListener('click', () => {
+      sound.playSelect();
+      switchScreen(dom.screenTitle);
+    });
+
+    dom.btnCertSave.addEventListener('click', exportCertificatePNG);
+    dom.btnCertNext.addEventListener('click', continueNextRound);
+    dom.btnCertHome.addEventListener('click', () => {
+      sound.playSelect();
+      switchScreen(dom.screenTitle);
+    });
+
+    updateThemeDisplay();
+    updateSoundDisplay();
+    switchScreen(dom.screenTitle);
+  </script>
+</body>
+</html>
