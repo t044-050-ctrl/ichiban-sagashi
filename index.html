@@ -3,10 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>いちばんさがし</title>
-  <meta property="og:title" content="いちばんさがし">
-    <meta property="og:description" content="【自立活動】認知や行動の手掛かりとなる概念の形成をねらいとした思考アプリです。">
-    <meta property="og:type" content="website">
+  <title>いちばん さがし</title>
   <!-- 丸ゴシック体 (Zen Maru Gothic) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -867,7 +864,6 @@
       ['あかい', 'あおい', 'きいろい', 'みどり の'],
       ['しろい', 'くろい', 'ももいろ の', 'ちゃいろい']
     ];
-    const SIZE_ATTRS = ['おおきい', 'ちゅうくらい の', 'ちいさい'];
 
     // 選択肢がすべて異なり、正解が含まれることを検証するヘルパー
     function finalizeQuestion(text, choices, answer) {
@@ -875,8 +871,14 @@
       if (uniqueChoices.length !== choices.length || uniqueChoices.length < 3 || !uniqueChoices.includes(answer)) {
         throw new Error('Invalid choices generated');
       }
+      // 問題文は句点ごとに改行し、一文ずつ読みやすく表示する。
+      // 既存の <br> と重なって空行にならないように整える。
+      const formattedText = text
+        .replace(/。(?:<br\s*\/?\s*>|\s*)/g, '。<br>')
+        .replace(/(?:<br\s*\/?\s*>){2,}/g, '<br>')
+        .replace(/^<br\s*\/?\s*>|<br\s*\/?\s*>$/g, '');
       return {
-        text,
+        text: formattedText,
         choices: shuffle(uniqueChoices),
         answer
       };
@@ -961,35 +963,20 @@
         );
       },
 
-      // 6. こっぷ の くらべっこ（大きさだけ、または色だけで完全統一）
+      // 6. こっぷ の くらべっこ（色の名前で区別し、大きさは手掛かり文から判断）
       () => {
-        const useSize = Math.random() < 0.5;
+        const cols = shuffle(pickOne(COLOR_ATTRS)).slice(0, 3);
+        const items = cols.map((col) => `${col} こっぷ`);
         const askBig = Math.random() < 0.5;
-        if (useSize) {
-          const [big, mid, small] = SIZE_ATTRS;
-          const items = [`${big} こっぷ`, `${mid} こっぷ`, `${small} こっぷ`];
-          const s1 = `${items[0]} は ${items[1]} よりも おおきい です。`;
-          const s2 = `${items[2]} は ${items[1]} よりも ちいさい です。`;
-          const lines = shuffle([s1, s2]);
-          const q = askBig ? 'いちばん おおきい こっぷ は どれ ですか？' : 'いちばん ちいさい こっぷ は どれ ですか？';
-          return finalizeQuestion(
-            `3つ の こっぷ が ならんで います。<br>${lines[0]} ${lines[1]}<br>${q}`,
-            items,
-            askBig ? items[0] : items[2]
-          );
-        } else {
-          const cols = shuffle(pickOne(COLOR_ATTRS)).slice(0, 3);
-          const items = cols.map((col) => `${col} こっぷ`);
-          const s1 = `${items[0]} は ${items[1]} よりも おおきい です。`;
-          const s2 = `${items[2]} は ${items[1]} よりも ちいさい です。`;
-          const lines = shuffle([s1, s2]);
-          const q = askBig ? 'いちばん おおきい こっぷ は どれ ですか？' : 'いちばん ちいさい こっぷ は どれ ですか？';
-          return finalizeQuestion(
-            `3つ の こっぷ が ならんで います。<br>${lines[0]} ${lines[1]}<br>${q}`,
-            items,
-            askBig ? items[0] : items[2]
-          );
-        }
+        const s1 = `${items[0]} は ${items[1]} よりも おおきい です。`;
+        const s2 = `${items[2]} は ${items[1]} よりも ちいさい です。`;
+        const lines = shuffle([s1, s2]);
+        const q = askBig ? 'いちばん おおきい こっぷ は どれ ですか？' : 'いちばん ちいさい こっぷ は どれ ですか？';
+        return finalizeQuestion(
+          `3つ の こっぷ が ならんで います。<br>${lines[0]}<br>${lines[1]}<br>${q}`,
+          items,
+          askBig ? items[0] : items[2]
+        );
       },
 
       // 7. いろがみ の かさなり（色だけで統一）
@@ -1021,6 +1008,70 @@
           `3にん で どんぐり を ひろいました。<br>${lines[0]} ${lines[1]}<br>${q}`,
           [n1, n2, n3],
           askMany ? n1 : n3
+        );
+      },
+
+      // 9. おきた じゅんばん（時間の順序）
+      () => {
+        const names = shuffle(['あおい さん', 'はると さん', 'みお さん', 'ゆうた さん', 'さき さん']).slice(0, 3);
+        const [early, middle, late] = names;
+        const askFirst = Math.random() < 0.5;
+        const lines = shuffle([
+          `${early} は ${middle} よりも はやく おきました。`,
+          `${late} は ${middle} よりも おそく おきました。`
+        ]);
+        return finalizeQuestion(
+          `3にん の ともだち が あさ おきました。<br>${lines[0]}<br>${lines[1]}<br>${askFirst ? 'いちばん はやく おきた のは だれ ですか？' : 'いちばん おそく おきた のは だれ ですか？'}`,
+          names,
+          askFirst ? early : late
+        );
+      },
+
+      // 10. ばしょ の ちかさ（距離の順序）
+      () => {
+        const places = shuffle(['こうえん', 'としょかん', 'ゆうびんきょく', 'えき', 'こうばん']).slice(0, 3);
+        const [near, middle, far] = places;
+        const askNear = Math.random() < 0.5;
+        const lines = shuffle([
+          `${near} は ${middle} よりも がっこう に ちかい です。`,
+          `${far} は ${middle} よりも がっこう から とおい です。`
+        ]);
+        return finalizeQuestion(
+          `がっこう から 3つ の ばしょ まで の きょり を くらべました。<br>${lines[0]}<br>${lines[1]}<br>${askNear ? 'いちばん がっこう に ちかい のは どこ ですか？' : 'いちばん がっこう から とおい のは どこ ですか？'}`,
+          places,
+          askNear ? near : far
+        );
+      },
+
+      // 11. どうぶつ の ちからくらべ（強さの順序）
+      () => {
+        const animals = shuffle(['くま', 'ごりら', 'らいおん', 'ぞう', 'うま']).slice(0, 3);
+        const [strong, middle, weak] = animals;
+        const askStrong = Math.random() < 0.5;
+        const lines = shuffle([
+          `${strong} は ${middle} よりも ちから が つよい です。`,
+          `${weak} は ${middle} よりも ちから が よわい です。`
+        ]);
+        return finalizeQuestion(
+          `3びき の どうぶつ の ちから を くらべました。<br>${lines[0]}<br>${lines[1]}<br>${askStrong ? 'いちばん ちから が つよい のは どれ ですか？' : 'いちばん ちから が よわい のは どれ ですか？'}`,
+          animals,
+          askStrong ? strong : weak
+        );
+      },
+
+      // 12. かえった じゅんばん（出来事の順序）
+      () => {
+        const names = shuffle(['けん さん', 'りな さん', 'たくみ さん', 'まな さん', 'こうた さん']).slice(0, 3);
+        const [first, middle, last] = names;
+        const askLast = Math.random() < 0.5;
+        const lines = shuffle([
+          `${first} は ${middle} よりも はやく いえ に かえりました。`,
+          `${last} は ${middle} よりも おそく かえりました。`
+        ]);
+        return finalizeQuestion(
+          `3にん が あそび の あと いえ に かえりました。<br>${lines[0]}<br>${lines[1]}<br>${askLast ? 'いちばん おそく かえった のは だれ ですか？' : 'いちばん はやく かえった のは だれ ですか？'}`,
+          names,
+          askLast ? last : first
         );
       }
     ];
@@ -1111,6 +1162,51 @@
         const [b1, b2, b3, b4] = cols.map((col) => `${col} はこ`);
         const text = `4つ の はこ が あります。<br>${b1} が いちばん おもく ${b4} が いちばん かるい です。<br>${b2} は ${b3} よりも おもい です。<br>3ばんめ に おもい はこ は どれ ですか？`;
         return finalizeQuestion(text, [b1, b2, b3, b4], b3);
+      },
+
+      // 11. ゆうえんち の のりもの に のった じゅんばん（4つの出来事）
+      () => {
+        const rides = shuffle(['めりーごーらんど', 'かんらんしゃ', 'じぇっとこーすたー', 'こーひーかっぷ', 'れっしゃ']).slice(0, 4);
+        const [r1, r2, r3, r4] = rides;
+        const askSecond = Math.random() < 0.5;
+        const text = `4つ の のりもの に のりました。<br>${r1} に いちばん はじめ に のり、${r4} に さいご に のりました。<br>${r2} は ${r3} よりも さき に のりました。<br>${askSecond ? '2ばんめ に のった のりもの は どれ ですか？' : '3ばんめ に のった のりもの は どれ ですか？'}`;
+        return finalizeQuestion(text, rides, askSecond ? r2 : r3);
+      },
+
+      // 12. れつ に ならんだ じゅんばん（左右の位置）
+      () => {
+        const names = shuffle(['あき さん', 'なお さん', 'ふうか さん', 'だいき さん', 'ゆう さん', 'まこと さん']);
+        const [p1, p2, p3, p4] = names;
+        const askSecond = Math.random() < 0.5;
+        const text = `4にん が おみせ の まえ に よこ 1れつ に ならびました。<br>いちばん ひだり は ${p1}、いちばん みぎ は ${p4} です。<br>${p2} は ${p3} よりも ひだり に ならんで います。<br>${askSecond ? 'ひだり から 2ばんめ は だれ ですか？' : 'ひだり から 3ばんめ は だれ ですか？'}`;
+        return finalizeQuestion(text, [p1, p2, p3, p4], askSecond ? p2 : p3);
+      },
+
+      // 13. がっこう から の きょり（4つの場所の順位）
+      () => {
+        const places = shuffle(['こうえん', 'えき', 'びょういん', 'としょかん', 'はなや']).slice(0, 4);
+        const [near, second, third, far] = places;
+        const askSecond = Math.random() < 0.5;
+        const text = `がっこう から 4つ の ばしょ まで の きょり を くらべました。<br>${near} が いちばん ちかく、${far} が いちばん とおい です。<br>${second} は ${third} よりも がっこう に ちかい です。<br>${askSecond ? '2ばんめ に ちかい ばしょ は どこ ですか？' : '3ばんめ に ちかい ばしょ は どこ ですか？'}`;
+        return finalizeQuestion(text, places, askSecond ? second : third);
+      },
+
+      // 14. はなの たね を まいた じゅんばん（高さではなく時間）
+      () => {
+        const flowers = shuffle(['ひまわり', 'あさがお', 'ちゅーりっぷ', 'こすもす', 'ほうせんか']).slice(0, 4);
+        const [f1, f2, f3, f4] = flowers;
+        const askSecond = Math.random() < 0.5;
+        const text = `4しゅるい の はな の たね を まきました。<br>${f1} を いちばん はじめ に まき、${f4} を さいご に まきました。<br>${f2} は ${f3} よりも さき に まきました。<br>${askSecond ? '2ばんめ に たね を まいた はな は どれ ですか？' : '3ばんめ に たね を まいた はな は どれ ですか？'}`;
+        return finalizeQuestion(text, flowers, askSecond ? f2 : f3);
+      },
+
+      // 15. ちからくらべ（4つの順位）
+      () => {
+        const teams = shuffle(['あかチーム', 'あおチーム', 'きいろチーム', 'みどりチーム', 'むらさきチーム']).slice(0, 4);
+        const [t1, t2, t3, t4] = teams;
+        const askSecond = Math.random() < 0.5;
+        const text = `4つ の チーム が つなひき の ちから を くらべました。<br>${t1} が いちばん つよく、${t4} が いちばん よわい です。<br>${t2} は ${t3} よりも つよい です。<br>${askSecond ? '2ばんめ に つよい チーム は どれ ですか？' : '3ばんめ に つよい チーム は どれ ですか？'}`;
+        return finalizeQuestion(text, teams, askSecond ? t2 : t3);
       }
     ];
 
@@ -1463,6 +1559,8 @@
       dom.certRibbonTitle.textContent = `${lbl.icon} しょうじょう ${lbl.icon}`;
       dom.certCountLabel.textContent = `おおきな ${lbl.noun} ${bigCount}こ たっせい！`;
       dom.btnCertNextSub.textContent = `${lbl.noun} を もったまま つぎへ`;
+      // 大きなマークが3つ以上たまったら、続きへの挑戦ボタンは表示しない
+      dom.btnCertNext.classList.toggle('hidden', bigCount >= 3);
 
       dom.certSymbolsBox.innerHTML = '';
       const showNum = Math.min(bigCount, 3);
